@@ -1,0 +1,3 @@
+interface:
+  display_name: "Brief agent"
+  short_description: "Delegate with a complete brief"

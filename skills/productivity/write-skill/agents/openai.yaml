@@ -1,0 +1,3 @@
+interface:
+  display_name: "Write skill"
+  short_description: "Write a skill that triggers and holds"

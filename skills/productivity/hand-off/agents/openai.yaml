@@ -1,0 +1,5 @@
+interface:
+  display_name: "Hand off"
+  short_description: "A note a fresh agent can resume from"
+policy:
+  allow_implicit_invocation: false

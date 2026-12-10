@@ -1,0 +1,14 @@
+{
+  "name": "skills-buildup",
+  "owner": {
+    "name": "Satvik Kharb"
+  },
+  "description": "Skills for working with AI agents.",
+  "plugins": [
+    {
+      "name": "skills-buildup",
+      "source": "./",
+      "description": "Small, composable skills for working with AI agents."
+    }
+  ]
+}

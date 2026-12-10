@@ -1,0 +1,3 @@
+interface:
+  display_name: "Scope work"
+  short_description: "Settle what to build before building"

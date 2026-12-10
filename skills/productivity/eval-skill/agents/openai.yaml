@@ -1,0 +1,5 @@
+interface:
+  display_name: "Eval skill"
+  short_description: "Compare runs with and without a skill"
+policy:
+  allow_implicit_invocation: false

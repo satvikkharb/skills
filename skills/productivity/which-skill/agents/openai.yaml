@@ -1,0 +1,5 @@
+interface:
+  display_name: "Which skill"
+  short_description: "Pick the skill that fits"
+policy:
+  allow_implicit_invocation: false
