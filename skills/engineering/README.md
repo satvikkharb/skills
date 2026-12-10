@@ -2,6 +2,10 @@
 
 Skills for code work.
 
+**User-invoked**
+
+- **[architect](./architect/SKILL.md)**: Map an unfamiliar codebase as a clickable localhost diagram, from high-level (0) to low-level design (3).
+
 **Model-invoked**
 
 - **[push-wo-ai](./push-wo-ai/SKILL.md)**: Commit and push under the right account, with no AI attribution. Set up once per repo, enforced by git hooks.

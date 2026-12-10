@@ -17,6 +17,7 @@ Find where the user is below, recommend one skill with a one-line reason, and st
 
 ## On the side
 
+- New to this codebase → `/architect`
 - Writing or debugging a prompt for a model → `/review-prompt`
 - Delegating to a subagent → `/brief-agent`
 - Session getting long, or stopping for the day → `/hand-off`

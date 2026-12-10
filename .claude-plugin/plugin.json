@@ -1,6 +1,6 @@
 {
   "name": "skills-buildup",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Small, composable skills for working with AI agents.",
   "author": {
     "name": "Satvik Kharb"
@@ -8,6 +8,7 @@
   "repository": "https://github.com/satvikkharb/skills",
   "license": "MIT",
   "skills": [
+    "./skills/engineering/architect",
     "./skills/engineering/push-wo-ai",
     "./skills/engineering/scope-work",
     "./skills/engineering/prove-done",

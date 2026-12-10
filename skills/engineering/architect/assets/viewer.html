@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Architecture map</title>
+<style>
+:root{--bg:#f7f8fa;--panel:#fff;--ink:#1c2230;--muted:#667085;--line:#d9dee7;--box:#fff;--group:#eef1f6;--hi:#eef4ff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--panel:#171b23;--ink:#e7eaf0;--muted:#9aa4b5;--line:#2c3340;--box:#1d232d;--group:#141920;--hi:#1e2a44}}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:260px 1fr 270px;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+aside{background:var(--panel);overflow:auto;padding:14px;min-height:0}
+#left{border-right:1px solid var(--line)}#right{border-left:1px solid var(--line)}
+h1{font-size:16px;margin:0 0 4px}h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 6px}
+p{margin:4px 0}.muted{color:var(--muted)}
+button,input{font:inherit;color:inherit;background:var(--box);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+button{cursor:pointer}button.on{background:var(--hi);border-color:#4c7cf0}button:disabled{opacity:.35;cursor:default}
+.row{display:flex;gap:5px;flex-wrap:wrap}
+input{width:100%}
+.item{display:flex;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:4px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+ol{list-style:none;padding:0;margin:0}
+li{padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+li:hover{background:var(--group)}li.on{background:var(--hi);border-color:#4c7cf0}
+.tag{display:inline-block;font-size:10px;font-weight:600;text-transform:uppercase;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-right:5px}
+code{font:11px ui-monospace,monospace;word-break:break-all;color:var(--muted)}
+main{position:relative;min-width:0;min-height:0}
+svg{width:100%;height:100%;cursor:grab;user-select:none;display:block}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:5px}
+.node rect{fill:var(--box);stroke:var(--line);stroke-width:1.2}
+.group>rect{fill:var(--group)}
+.node{cursor:pointer}.node.sel>rect{stroke:#4c7cf0;stroke-width:2.5}
+.node text{fill:var(--ink);font-size:13px;font-weight:600}.node text.kind{fill:var(--muted);font-size:10px;font-weight:400;text-transform:uppercase}
+.dim{opacity:.22}
+.layer{fill:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.wire{fill:none;stroke-width:2}
+.badge circle{stroke:var(--panel);stroke-width:1.5}.badge text{fill:#fff;font-size:10px;font-weight:700;text-anchor:middle}
+</style>
+</head>
+<body>
+<aside id="left">
+  <h1 id="title"></h1><p class="muted" id="summary"></p>
+  <h2>Level of detail</h2><div class="row" id="levels"></div><p class="muted" id="levelNote"></p>
+  <h2>Find a component</h2><input id="search" placeholder="name or file path">
+  <h2>Journeys</h2><div id="journeys"></div>
+  <div id="stepsBox"></div>
+</aside>
+<main>
+  <svg id="svg" role="img" aria-label="Architecture diagram"><g id="world"></g></svg>
+  <div class="zoom"><button id="out" title="Zoom out">−</button><button id="fit">Fit</button><button id="in" title="Zoom in">+</button></div>
+</main>
+<aside id="right"><div id="details"></div></aside>
+<script>
+const M = /*MODEL*/null;
+const COLORS = ['#2f6fed','#e8590c','#2b9a66','#9c36b5','#d6336c','#0c8599','#a66f00','#5c677d'];
+const NAMES = ['0 · HLD','1','2','3 · LLD'];
+const NOTES = ['Components and main journeys','Modules and finer steps','Adds errors and fallbacks','Adds edge cases, retries, limits, timeouts'];
+const NS = 'http://www.w3.org/2000/svg', W = 172, H = 48, GAP = 100, PAD = 12, HEAD = 34, TOP = 90;
+const $ = id => document.getElementById(id);
+const byId = Object.fromEntries(M.nodes.map(n => [n.id, n]));
+const color = j => COLORS[M.journeys.indexOf(j) % COLORS.length];
+const query = new URLSearchParams(location.hash.slice(1));
+const state = {
+  level: Math.min(+(query.get('level') ?? M.level), M.level),
+  journey: M.journeys.find(j => j.id === query.get('journey')) || null,
+  step: null, node: null, search: '', view: {x: 0, y: 0, k: 1}, size: [0, 0]
+};
+let boxes = {}, lanes = {};
+
+function el(tag, attrs = {}, ...kids) {
+  const svg = ['svg','g','rect','text','path','circle','marker','defs','title'].includes(tag);
+  const e = svg ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e[k] = v; else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  e.append(...kids.filter(k => k != null && k !== false));
+  return e;
+}
+const visibleId = id => { let n = byId[id]; while (n && n.level > state.level) n = byId[n.parent]; return n ? n.id : null; };
+const shown = () => M.nodes.filter(n => visibleId(n.id) === n.id);
+const steps = j => j.steps.map((s, i) => ({...s, index: i})).filter(s => s.level <= state.level);
+const topOf = id => { let n = byId[id]; while (n.parent) n = byId[n.parent]; return n.id; };
+
+function layout() {
+  const nodes = shown(), kids = {};
+  nodes.forEach(n => { if (n.parent) (kids[n.parent] ||= []).push(n); });
+  const height = n => kids[n.id] ? HEAD + PAD + kids[n.id].reduce((a, c) => a + height(c) + PAD, 0) : H;
+  const depth = n => kids[n.id] ? 1 + Math.max(...kids[n.id].map(depth)) : 0;
+  const tops = nodes.filter(n => !n.parent);
+  const columns = M.layers.map(l => tops.filter(n => n.layer === l)).filter(c => c.length);
+  // Order each column by where its neighbours sit, to reduce line crossings.
+  const links = [...(M.edges || []), ...M.journeys.flatMap(j => j.steps)]
+    .map(s => [visibleId(s.from), visibleId(s.to)]).filter(([a, b]) => a && b).map(([a, b]) => [topOf(a), topOf(b)]);
+  const pos = {};
+  columns.forEach(c => c.forEach((n, i) => pos[n.id] = i / c.length));
+  for (let pass = 0; pass < 4; pass++) columns.forEach(c => {
+    const score = n => {
+      const near = links.flatMap(([a, b]) => a === n.id && b !== n.id ? [pos[b]] : b === n.id && a !== n.id ? [pos[a]] : []);
+      return near.length ? near.reduce((x, y) => x + y, 0) / near.length : pos[n.id];
+    };
+    c.map(n => [score(n), n]).sort((a, b) => a[0] - b[0]).forEach(([, n], i) => { c[i] = n; pos[n.id] = i / c.length; });
+  });
+  boxes = {};
+  const place = (n, x, y, w, col) => {
+    const h = height(n);
+    boxes[n.id] = {x, y, w, h, col, group: !!kids[n.id], depth: 0};
+    let cy = y + HEAD;
+    (kids[n.id] || []).forEach(c => { place(c, x + PAD, cy, w - 2 * PAD, col); cy += height(c) + PAD; });
+  };
+  const widths = columns.map(c => W + Math.max(...c.map(depth)) * 2 * PAD);
+  const heights = columns.map(c => c.reduce((a, n) => a + height(n) + 44, -44));
+  const tall = Math.max(...heights);
+  let x = 0;
+  columns.forEach((c, i) => {
+    let y = TOP + (tall - heights[i]) / 2;
+    c.forEach(n => { place(n, x, y, widths[i], i); y += height(n) + 44; });
+    x += widths[i] + GAP;
+  });
+  state.size = [x - GAP, tall + 2 * TOP - 20];
+  state.labels = columns.map((c, i) => ({text: c[0].layer, x: boxes[c[0].id].x + widths[i] / 2}));
+}
+
+// A line that skips columns travels above or below the boxes in between, in its own lane.
+function detour(a, b, offset, ay, by, pair) {
+  const right = a.col < b.col, dir = right ? 1 : -1;
+  const between = Object.values(boxes).filter(x => x.col > Math.min(a.col, b.col) && x.col < Math.max(a.col, b.col));
+  const top = Math.min(...between.map(x => x.y)), bottom = Math.max(...between.map(x => x.y + x.h));
+  if (!lanes[pair]) {
+    const side = (ay + by) / 2 - top <= bottom - (ay + by) / 2 ? 'top' : 'bottom';
+    lanes[pair] = {side, n: Object.values(lanes).filter(l => l.side === side).length};
+  }
+  const lane = lanes[pair];
+  const y = (lane.side === 'top' ? top - 16 - lane.n * 11 : bottom + 16 + lane.n * 11) + offset / 2;
+  const x1 = right ? a.x + a.w : a.x, x2 = right ? b.x : b.x + b.w, s = x1 + dir * GAP * .8, e = x2 - dir * GAP * .8;
+  return {
+    d: `M${x1},${ay} C${x1 + dir * GAP * .5},${ay} ${x1 + dir * GAP * .3},${y} ${s},${y} L${e},${y} C${x2 - dir * GAP * .3},${y} ${x2 - dir * GAP * .5},${by} ${x2},${by}`,
+    at: t => [s + (e - s) * t, y]
+  };
+}
+
+function curve(a, b, offset, pair) {
+  const ay = a.y + (a.group ? HEAD / 2 : a.h / 2) + offset, by = b.y + (b.group ? HEAD / 2 : b.h / 2) + offset;
+  if (Math.abs(a.col - b.col) > 1) return detour(a, b, offset, ay, by, pair);
+  let p0, p1, p2, p3;
+  if (a.col === b.col) {
+    const x1 = a.x + a.w, x2 = b.x + b.w, out = Math.max(x1, x2) + 46 + offset * 2;
+    p0 = [x1, ay]; p1 = [out, ay]; p2 = [out, by]; p3 = [x2, by];
+  } else {
+    const right = a.col < b.col, x1 = right ? a.x + a.w : a.x, x2 = right ? b.x : b.x + b.w;
+    const bend = (x2 - x1) / 2;
+    // Return paths sag a little so they do not cover the outbound line.
+    const sag = right ? 0 : 22;
+    p0 = [x1, ay]; p1 = [x1 + bend, ay + sag]; p2 = [x2 - bend, by + sag]; p3 = [x2, by];
+  }
+  const at = t => [0, 1].map(i => (1-t)**3*p0[i] + 3*(1-t)**2*t*p1[i] + 3*(1-t)*t*t*p2[i] + t**3*p3[i]);
+  return {d: `M${p0} C${p1} ${p2} ${p3}`, at};
+}
+
+function draw() {
+  const world = $('world');
+  const defs = el('defs', {}, ...[...COLORS, '#98a2b3'].map(c => el('marker',
+    {id: 'a' + c.slice(1), viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, markerUnits: 'userSpaceOnUse', orient: 'auto'},
+    el('path', {d: 'M0 0L10 5L0 10z', fill: c}))));
+  const groups = [], wires = [], leaves = [], badges = [];
+  const active = state.journey;
+  lanes = {};
+  const touched = new Set(active ? steps(active).flatMap(s => [visibleId(s.from), visibleId(s.to)]) : []);
+  const q = state.search.toLowerCase();
+  const matches = n => !q || [n.name, ...(n.paths || []), ...(n.refs || [])].some(t => t.toLowerCase().includes(q));
+
+  shown().forEach(n => {
+    const b = boxes[n.id];
+    const faded = q ? !matches(n) : active && !touched.has(n.id) && !b.group;
+    const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
+    const g = el('g', {class: `node${b.group ? ' group' : ''}${state.node === n.id ? ' sel' : ''}${faded ? ' dim' : ''}`,
+      onclick: () => { state.node = n.id; update(); }},
+      el('title', {}, n.name),
+      el('rect', {x: b.x, y: b.y, width: b.w, height: b.h, rx: 9, 'stroke-dasharray': n.kind === 'external' ? '5 4' : null}),
+      el('text', {x: b.x + 12, y: b.y + (b.group ? 22 : 21)}, label),
+      b.group ? null : el('text', {class: 'kind', x: b.x + 12, y: b.y + 37}, n.kind + (n.depth ? ' · not expanded' : '')));
+    (b.group ? groups : leaves).push(g);
+  });
+
+  const wire = (from, to, c, offset, dashed, faded, width, title, click) => {
+    const line = curve(boxes[from], boxes[to], offset, from + '>' + to);
+    wires.push(el('path', {class: 'wire' + (faded ? ' dim' : ''), d: line.d, stroke: c, 'stroke-width': width,
+      'stroke-dasharray': dashed ? '6 5' : null, 'marker-end': `url(#a${c.slice(1)})`, onclick: click}, el('title', {}, title)));
+    return line;
+  };
+  (M.edges || []).filter(e => (e.level ?? 0) <= state.level).forEach(e => {
+    const a = visibleId(e.from), b = visibleId(e.to);
+    if (a && b && a !== b) wire(a, b, '#98a2b3', 0, false, !!active, 1.3, e.label || '');
+  });
+  const drawn = new Set(), stacked = {};
+  (active ? [active] : M.journeys).forEach(j => {
+    const lane = (M.journeys.indexOf(j) - (M.journeys.length - 1) / 2) * 5;
+    steps(j).forEach((s, order) => {
+      const a = visibleId(s.from), b = visibleId(s.to);
+      if (!a || !b || a === b) return;
+      const key = [j.id, a, b, s.type || 'happy'].join('|');
+      if (!active && drawn.has(key)) return;
+      drawn.add(key);
+      const current = state.step === s.index && active;
+      const line = wire(a, b, color(j), active ? 0 : lane, (s.type || 'happy') !== 'happy',
+        active && state.step != null && !current, current ? 4 : 2, `${j.name}: ${s.text}`,
+        () => { state.journey = j; state.step = s.index; state.node = null; update(); });
+      if (active) {
+        const pair = [a, b].sort().join('|'), n = stacked[pair] = (stacked[pair] || 0) + 1;
+        const [x, y] = line.at(Math.max(.15, Math.min(.85, .5 + (n % 2 ? 1 : -1) * Math.floor(n / 2) * .12)));
+        badges.push(el('g', {class: 'badge', onclick: () => { state.step = s.index; state.node = null; update(); }},
+          el('circle', {cx: x, cy: y, r: current ? 11 : 9, fill: color(j)}), el('text', {x, y: y + 3.5}, String(order + 1))));
+      }
+    });
+  });
+  const labels = state.labels.map(l => el('text', {class: 'layer', x: l.x, y: 14, 'text-anchor': 'middle'}, l.text));
+  world.replaceChildren(defs, ...labels, ...groups, ...wires, ...leaves, ...badges);
+}
+
+const tag = s => (s.type && s.type !== 'happy') ? el('span', {class: 'tag'}, s.type) : null;
+
+function sidebar() {
+  $('levels').replaceChildren(...NAMES.map((name, i) => el('button', {class: i === state.level ? 'on' : null,
+    disabled: i > M.level ? '' : null, title: i > M.level ? `Run /architect ${i} to generate this` : NOTES[i],
+    onclick: () => { state.level = i; state.step = null; state.node = null; layout(); update(); fit(); }}, name)));
+  $('levelNote').textContent = NOTES[state.level];
+  const pick = j => { state.journey = j; state.step = null; state.node = null; update(); };
+  $('journeys').replaceChildren(
+    el('button', {class: 'item' + (state.journey ? '' : ' on'), onclick: () => pick(null)}, 'All journeys'),
+    ...M.journeys.map(j => el('button', {class: 'item' + (state.journey === j ? ' on' : ''), onclick: () => pick(j)},
+      el('span', {class: 'dot', style: `background:${color(j)}`}), j.name)));
+  const j = state.journey;
+  if (!j) return $('stepsBox').replaceChildren(el('p', {class: 'muted'}, 'Pick a journey to walk through it. Solid lines are the happy path, dashed lines are everything else. Arrow keys step.'));
+  $('stepsBox').replaceChildren(el('h2', {}, 'Steps'), el('p', {class: 'muted'}, j.summary || ''),
+    el('div', {class: 'row'}, el('button', {onclick: () => move(-1)}, '← Prev'), el('button', {onclick: () => move(1)}, 'Next →')),
+    el('ol', {}, ...steps(j).map((s, i) => el('li', {class: state.step === s.index ? 'on' : null,
+      onclick: () => { state.step = s.index; state.node = null; update(); }},
+      el('b', {}, `${i + 1}. `), tag(s), s.text))));
+  $('stepsBox').querySelector('li.on')?.scrollIntoView({block: 'nearest'});
+}
+
+function details() {
+  const out = [], list = (title, items, make) => { if (items?.length) out.push(el('h2', {}, title), ...items.map(make)); };
+  const name = id => byId[id].name;
+  const n = byId[state.node], s = state.journey && state.step != null ? state.journey.steps[state.step] : null;
+  if (n) {
+    out.push(el('h1', {}, n.name), el('p', {class: 'muted'}, n.kind), el('p', {}, n.summary || ''));
+    if (n.depth) out.push(el('p', {}, el('span', {class: 'tag'}, 'not expanded'), n.depth));
+    list('Notes', n.notes, t => el('p', {}, '• ' + t));
+    list('Code', n.refs, t => el('p', {}, el('code', {}, t)));
+    list('Owns', n.paths, t => el('p', {}, el('code', {}, t)));
+    list('Appears in', M.journeys.filter(j => steps(j).some(x => [visibleId(x.from), visibleId(x.to)].includes(n.id))),
+      j => el('button', {class: 'item', onclick: () => { state.journey = j; state.step = null; state.node = null; update(); }},
+        el('span', {class: 'dot', style: `background:${color(j)}`}), j.name));
+  } else if (s) {
+    out.push(el('h1', {}, s.text), el('p', {class: 'muted'}, `${name(s.from)} → ${name(s.to)}`));
+    if (tag(s)) out.push(el('p', {}, tag(s), s.when || ''));
+    if (s.ref) out.push(el('h2', {}, 'Code'), el('code', {}, s.ref));
+  } else {
+    out.push(el('h2', {}, 'Details'), el('p', {class: 'muted'}, 'Click a box, a line or a step.'),
+      el('p', {class: 'muted'}, `${M.coverage.files} repo files accounted for. Generated to level ${M.level} from reading the code, so verify anything you will rely on.`));
+    list('Not mapped', M.ignored, i => el('p', {}, el('code', {}, i.path), ' ' + (i.reason || '')));
+  }
+  $('details').replaceChildren(...out);
+}
+
+function move(delta) {
+  if (!state.journey) return;
+  const list = steps(state.journey).map(s => s.index);
+  if (!list.length) return;
+  const at = list.indexOf(state.step);
+  state.step = list[at < 0 ? 0 : (at + delta + list.length) % list.length];
+  state.node = null; update();
+}
+function update() {
+  draw(); sidebar(); details();
+  history.replaceState(null, '', '#level=' + state.level + (state.journey ? '&journey=' + encodeURIComponent(state.journey.id) : ''));
+}
+function apply() { const v = state.view; $('world').setAttribute('transform', `translate(${v.x},${v.y}) scale(${v.k})`); }
+function fit() {
+  const r = $('svg').getBoundingClientRect(), [w, h] = state.size;
+  const k = Math.min((r.width - 80) / w, (r.height - 60) / h, 1.3);
+  state.view = {k, x: (r.width - w * k) / 2, y: (r.height - h * k) / 2}; apply();
+}
+function zoom(factor, cx, cy) {
+  const v = state.view, k = Math.max(.15, Math.min(3, v.k * factor)), r = $('svg').getBoundingClientRect();
+  cx ??= r.width / 2; cy ??= r.height / 2;
+  state.view = {k, x: cx - (cx - v.x) * k / v.k, y: cy - (cy - v.y) * k / v.k}; apply();
+}
+$('svg').addEventListener('wheel', e => { e.preventDefault(); const r = $('svg').getBoundingClientRect();
+  zoom(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+let drag = null;
+$('svg').onpointerdown = e => { drag = [e.clientX - state.view.x, e.clientY - state.view.y]; };
+window.onpointermove = e => { if (drag) { state.view.x = e.clientX - drag[0]; state.view.y = e.clientY - drag[1]; apply(); } };
+window.onpointerup = () => drag = null;
+window.onresize = fit;
+window.onkeydown = e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') move(1);
+  if (e.key === 'ArrowLeft') move(-1);
+  if (e.key === 'Escape') { state.node = state.step = state.journey = null; update(); }
+};
+$('in').onclick = () => zoom(1.25); $('out').onclick = () => zoom(.8); $('fit').onclick = fit;
+$('search').oninput = e => { state.search = e.target.value; draw(); };
+$('title').textContent = document.title = M.title;
+$('summary').textContent = M.summary || '';
+layout(); update(); fit();
+</script>
+</body>
+</html>

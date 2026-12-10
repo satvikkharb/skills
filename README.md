@@ -91,6 +91,12 @@ A prompt or skill reads well to its author and does nothing to the model.
 
 **The fix** is [`/write-skill`](./skills/productivity/write-skill/SKILL.md), [`/eval-skill`](./skills/productivity/eval-skill/SKILL.md) and [`/review-prompt`](./skills/engineering/review-prompt/SKILL.md).
 
+### 6. You don't understand the codebase
+
+A new repo, and no picture of how a request travels through it.
+
+**The fix** is [`/architect`](./skills/engineering/architect/SKILL.md): a map you can click through, with every step tied to code.
+
 ## Reference
 
 **User-invoked** skills run only when you type them. **Model-invoked** skills can also be picked up by the agent when the task fits.
@@ -98,6 +104,10 @@ A prompt or skill reads well to its author and does nothing to the model.
 ### Engineering
 
 Skills for code work.
+
+**User-invoked**
+
+- **[architect](./skills/engineering/architect/SKILL.md)**: Map an unfamiliar codebase as a clickable localhost diagram, from high-level (0) to low-level design (3).
 
 **Model-invoked**
 
