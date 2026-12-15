@@ -1,0 +1,5 @@
+interface:
+  display_name: "Portfolio"
+  short_description: "Three resume bullets from your project"
+policy:
+  allow_implicit_invocation: false

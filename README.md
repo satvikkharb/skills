@@ -97,6 +97,12 @@ A new repo, and no picture of how a request travels through it.
 
 **The fix** is [`/architect`](./skills/engineering/architect/SKILL.md): a map you can click through, with every step tied to code.
 
+### 7. Your best work is missing from your resume
+
+You built something hard, and the resume says "worked on backend".
+
+**The fix** is [`/portfolio`](./skills/engineering/portfolio/SKILL.md): three specific bullets, each traced to code you wrote.
+
 ## Reference
 
 **User-invoked** skills run only when you type them. **Model-invoked** skills can also be picked up by the agent when the task fits.
@@ -107,6 +113,7 @@ Skills for code work.
 
 **User-invoked**
 
+- **[portfolio](./skills/engineering/portfolio/SKILL.md)**: Find the three strongest resume bullets in a project, each tied to code you wrote.
 - **[architect](./skills/engineering/architect/SKILL.md)**: Map an unfamiliar codebase as a clickable localhost diagram, from high-level (0) to low-level design (3).
 
 **Model-invoked**

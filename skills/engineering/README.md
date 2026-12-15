@@ -4,6 +4,7 @@ Skills for code work.
 
 **User-invoked**
 
+- **[portfolio](./portfolio/SKILL.md)**: Find the three strongest resume bullets in a project, each tied to code you wrote.
 - **[architect](./architect/SKILL.md)**: Map an unfamiliar codebase as a clickable localhost diagram, from high-level (0) to low-level design (3).
 
 **Model-invoked**
